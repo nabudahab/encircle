@@ -567,7 +567,7 @@ class SharedStrava:
         else:
             raise SyncError("Unsupported shared season request.")
         url = f"{SHARED_WORKER}/athletes/{self.id}{suffix}?{urlencode(query)}"
-        return request_json("Shared Strava Worker", Request(url, headers={"Authorization": f"Bearer {self.key}"}))
+        return request_json("Shared Strava Worker", Request(url, headers={"Authorization": f"Bearer {self.key}", "User-Agent": "Encircle/1.0 (season importer)"}))
 
 
 def import_shared_season(directory):
@@ -576,7 +576,7 @@ def import_shared_season(directory):
     if not isinstance(key, str) or not key:
         raise SyncError("Shared Worker import key is not configured.")
     accounts = request_json("Shared Strava Worker", Request(f"{SHARED_WORKER}/accounts",
-                                                            headers={"Authorization": f"Bearer {key}"}))
+                                                            headers={"Authorization": f"Bearer {key}", "User-Agent": "Encircle/1.0 (season importer)"}))
     if not isinstance(accounts, list) or any(not isinstance(id, str) or not id.isascii() or not id.isdecimal()
                                             or int(id) <= 0 for id in accounts):
         raise SyncError("Shared Worker returned invalid accounts.")
