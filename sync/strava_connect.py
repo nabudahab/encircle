@@ -62,7 +62,7 @@ def handler_for(origin, client_id, save_connection):
                 ("Content-Type", "text/html; charset=utf-8"),
                 ("Content-Length", str(len(body))),
                 ("Cache-Control", "no-store"),
-                ("Referrer-Policy", "no-referrer"),
+                ("Referrer-Policy", "strict-origin"),
                 ("X-Content-Type-Options", "nosniff"),
                 ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://www.strava.com; frame-ancestors 'none'"),
                 *headers,
