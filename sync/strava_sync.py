@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import math
 import os
+import gzip
 from pathlib import Path
 import secrets
 import stat
@@ -81,6 +82,9 @@ def request_json(service, request, attempts=3):
     for attempt in range(attempts):
         try:
             with HTTP.open(request, timeout=30) as response:
+                if response.headers.get("Content-Encoding") == "gzip":
+                    with gzip.GzipFile(fileobj=response) as contents:
+                        return json.load(contents)
                 return json.load(response)
         except HTTPError as error:
             status = error.code
@@ -467,7 +471,7 @@ def track_segments(streams):
     return segments
 
 
-def import_ride(strava, started_at, activity_id, *, season=False):
+def import_ride(strava, started_at, activity_id, *, season=False, scored_ids=None):
     try:
         streams = strava.get(f"/activities/{activity_id}/streams", keys="latlng,time", key_by_type="true")
     except StatusError as error:
@@ -488,6 +492,8 @@ def import_ride(strava, started_at, activity_id, *, season=False):
             or not all(key in response for key in ("id", "playerId"))
             or any(type(response.get(key)) is not int or response[key] < 0 for key in ("passed", "enclosed"))):
         raise SyncError("Encircle returned an invalid ride import response.")
+    if scored_ids is not None and (response["passed"] or response["enclosed"]):
+        scored_ids.append(response["id"])
     if response["duplicate"]:
         return "duplicate"
     return "imported" if response["passed"] or response["enclosed"] else "no score"
@@ -552,7 +558,8 @@ SHARED_WORKER = "https://graltitude-desktop-sync.graltitude.workers.dev/encircle
 
 
 class SharedStrava:
-    def __init__(self, athlete_id, key):
+    def __init__(self, athlete_id, key, *, public=False):
+        self.public = public
         self.id = athlete_id
         self.key = key
 
@@ -566,6 +573,8 @@ class SharedStrava:
             suffix = path
         else:
             raise SyncError("Unsupported shared season request.")
+        if self.public:
+            query["public"] = 1
         url = f"{SHARED_WORKER}/athletes/{self.id}{suffix}?{urlencode(query)}"
         return request_json("Shared Strava Worker", Request(url, headers={"Authorization": f"Bearer {self.key}", "User-Agent": "Encircle/1.0 (season importer)"}))
 

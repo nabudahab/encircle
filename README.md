@@ -31,7 +31,13 @@ npm run build
 
 The build writes the static frontend to `dist/`.
 
-## 2026 Strava season
+## Public 2026 season
+
+[Open the territory map](https://graltitude-desktop-sync.graltitude.workers.dev/encircle/). Visitors can explore the map and standings immediately. Connect with Strava, choose a leaderboard name, and opt into sharing scored squares. Public outdoor rides from August 1 through December 5, 2026, inclusive in Indianapolis time, count toward Indiana territory. Standings refresh automatically, including ties and area in square miles. Earlier organizer-only registrations require a new opt-in to appear publicly.
+
+Cloudflare serves the dashboard and holds the shared callback for Graltitude. The existing PostgreSQL scorer checks for enrollments every 45 seconds. A [hosted standby](.github/workflows/season-import.yml) checks for delayed imports approximately every ten minutes and can score while the local server is offline. Strava limits and GitHub scheduling can delay larger imports. [Deployment and operation](sync/README.md#public-season-dashboard)
+
+## Local 2026 Strava season
 
 Start local PostgreSQL 16 or newer and the API using the [server setup](server/README.md). In a second terminal, start the dashboard:
 

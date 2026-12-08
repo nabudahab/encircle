@@ -1,0 +1,53 @@
+name: Season import standby
+on:
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+    inputs:
+      verify:
+        description: Run the hosted scorer self-test
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: encircle-hosted-import
+  cancel-in-progress: false
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check for delayed imports
+        id: check
+        env:
+          ENCIRCLE_STANDBY_KEY: ${{ secrets.ENCIRCLE_STANDBY_KEY }}
+        run: |
+          set -e
+          due=$(python3 -B sync/standby.py --check)
+          echo "due=$due" >> "$GITHUB_OUTPUT"
+      - name: Start the temporary PostgreSQL scorer
+        if: steps.check.outputs.due == 'true' || inputs.verify
+        run: |
+          set -e
+          npm ci --no-audit --no-fund
+          npm ci --prefix server --no-audit --no-fund
+          sudo systemctl start postgresql
+          sudo -u postgres createuser "$USER"
+          sudo -u postgres createdb --owner="$USER" encircle
+          export DATABASE_URL="postgresql://$USER@localhost/encircle?host=/var/run/postgresql"
+          node server/index.js >"$RUNNER_TEMP/scorer.log" 2>&1 &
+          curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:3001/api/health
+      - name: Verify a fixture through PostgreSQL and both importers
+        if: inputs.verify
+        env:
+          ENCIRCLE_TEST_POSTGRES: "1"
+        run: python3 -B -m unittest discover -s sync -p 'test_public_season.py' -v
+      - name: Score eligible rides
+        if: steps.check.outputs.due == 'true'
+        env:
+          ENCIRCLE_STANDBY_KEY: ${{ secrets.ENCIRCLE_STANDBY_KEY }}
+        run: python3 -B sync/standby.py

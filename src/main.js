@@ -9,21 +9,23 @@ import { demoFor, withPlayers } from "./demo.js";
 import { regions } from "./regions.js";
 import { createTerritoryMap, decorateCells } from "./territory-map.js";
 import { readGpx, requestGame } from "./ride-import.js";
+import { publicSeason } from "./public-season.js";
 import { midwestGrid } from "./grid.js";
 
 const $ = (id) => document.getElementById(id);
-const localMode = import.meta.env.VITE_USE_LOCAL_API === "true";
-const seasonMode = localMode && new URLSearchParams(location.search).get("mode") !== "years";
+const publicMode = import.meta.env.VITE_PUBLIC_SEASON === "true";
+const liveMode = publicMode || import.meta.env.VITE_USE_LOCAL_API === "true";
+const seasonMode = publicMode || liveMode && new URLSearchParams(location.search).get("mode") !== "years";
 const number = new Intl.NumberFormat("en-US");
 const area = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-const availableRegions = localMode ? regions.filter(({ id }) => id === "indiana") : regions;
+const availableRegions = liveMode ? regions.filter(({ id }) => id === "indiana") : regions;
 let region = availableRegions[0];
-let game = localMode ? { cells: [], riders: [], captures: [] } : demoFor(region);
+let game = liveMode ? { cells: [], riders: [], captures: [] } : demoFor(region);
 let cells = decorateCells(game.cells, game.riders);
 let board = "held";
 let selectedRider = null;
 let selectedSquare = null;
-let liveLoading = localMode;
+let liveLoading = liveMode;
 let liveError = false;
 
 createIcons({
@@ -49,7 +51,7 @@ createTerritoryMap({
 }).then((controller) => {
   map = controller;
   $("region-view").disabled = !map;
-  map?.setGame(region, cells, { focus: localMode ? localFocus() : undefined, recenter: localMode && cells.length > 0 });
+  map?.setGame(region, cells, { focus: liveMode ? localFocus() : undefined, recenter: liveMode && cells.length > 0 });
   map?.showRider(selectedRider);
 }).catch((error) => {
   console.error(error);
@@ -117,9 +119,10 @@ function renderLeaderboard() {
     const empty = document.createElement("li");
     empty.className = "board-empty";
     empty.textContent = liveLoading ? "Loading territory…" :
-      liveError ? "Start the local Encircle server and reload this page." :
+      liveError ? (publicMode ? "Couldn’t load the standings. Retrying automatically…" : "Start the local Encircle server and reload this page.") :
       board === "capture" && cells.length ? "No imported ride has closed a loop around a square yet." :
-      localMode ? (seasonMode ? "No season rides yet. Connect accounts and run the Strava season import." : "Import a GPX ride to start the Indiana leaderboard.") : "There are no scores in this region yet.";
+      publicMode ? (board === "capture" ? "No completed loop captures yet." : "The first scored rides will appear here automatically.") :
+      liveMode ? (seasonMode ? "No season rides yet. Connect accounts and run the Strava season import." : "Import a GPX ride to start the Indiana leaderboard.") : "There are no scores in this region yet.";
     rows.push(empty);
   }
   list.replaceChildren(...rows);
@@ -186,7 +189,7 @@ function applyGame(nextGame, recenter = false) {
   cells = decorateCells(game.cells, game.riders);
   if (selectedRider && !game.riders.some(({ id }) => id === selectedRider)) selectRider(null);
   renderLeaderboard();
-  map?.setGame(region, cells, { focus: localMode ? localFocus() : undefined, recenter });
+  map?.setGame(region, cells, { focus: liveMode ? localFocus() : undefined, recenter });
   if (selectedSquare) showSquare(selectedSquare);
 }
 
@@ -296,7 +299,7 @@ $("import-form").addEventListener("submit", async (event) => {
   $("gpx-files").value = "";
 });
 
-if (localMode) {
+if (liveMode) {
   $("mode-label").textContent = seasonMode ? "2026 season" : "Local year test";
   $("mode-badge").classList.add("local-mode");
   $("intro-description").textContent = seasonMode ? "Strava territory in Indiana · August 1–December 5, 2026." : "Your Indiana rides compete by the year you rode them.";
@@ -305,6 +308,46 @@ if (localMode) {
   $("standings-summary").textContent = seasonMode ? "Squares held by connected athletes" : "One player per ride year";
   $("open-import").hidden = seasonMode;
   $("region").disabled = true;
-  refreshLiveGame(true).catch(() => {});
+  if (publicMode) {
+    $("connect-strava").hidden = false;
+    $("region").closest(".region-control").hidden = true;
+    const load = publicSeason();
+    const joined = location.hash.match(/^#joined=([0-9a-f-]{36})$/)?.[1];
+    let ownRider = joined;
+    try {
+      if (joined) localStorage.setItem("encircle-season-rider", joined);
+      ownRider ??= localStorage.getItem("encircle-season-rider");
+    } catch { /* The map also works without browser storage. */ }
+    if (joined) history.replaceState(null, "", location.pathname);
+    const status = $("season-status");
+    function message(text) {
+      status.textContent = text;
+      status.hidden = !text;
+    }
+    if (joined) message("Strava connected. Your rides are queued. Check back in a few minutes.");
+    async function refresh() {
+      try {
+        const {members, game: next} = await load();
+        const mine = members.find(member => member.id === ownRider);
+        const pending = members.filter(member => !member.version).length;
+        liveLoading = liveError = false;
+        if (next) applyGame(next, !cells.length && next.cells.length > 0);
+        else renderLeaderboard();
+        if (mine && !mine.version) message("Strava connected. Your rides are queued. Check back in a few minutes.");
+        else if (mine && mine.version) {
+          const scored = game.cells.some(cell => mine.id in cell.scores);
+          message(scored ? "Import complete. Your territory is on the map." : "Import complete. No public outdoor rides scored in Indiana during this season.");
+        } else message(pending ? "New rides are being imported. The standings update automatically." : "");
+      } catch {
+        liveLoading = false;
+        liveError = true;
+        renderLeaderboard();
+        message("Couldn’t refresh territory. We’ll try again shortly.");
+      } finally {
+        window.setTimeout(refresh, 30000);
+      }
+    }
+    refresh();
+  } else refreshLiveGame(true).catch(() => {});
 }
 renderLeaderboard();

@@ -1,0 +1,8 @@
+[Unit]
+Description=Encircle PostgreSQL cluster
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh %h/Documents/Encircle/sync/systemd/ensure-postgres.sh
+UMask=0077

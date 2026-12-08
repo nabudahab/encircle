@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for new Encircle riders every minute
+
+[Timer]
+OnStartupSec=10s
+OnUnitInactiveSec=45s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

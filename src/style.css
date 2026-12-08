@@ -408,3 +408,6 @@ dialog p { margin: 8px 0 14px; line-height: 1.45; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+#connect-strava { text-decoration: none; min-height: 44px; }
+.season-status { margin: 0 0 16px; color: #294c3d; }

@@ -1,0 +1,11 @@
+[Unit]
+Description=Import newly connected Encircle riders
+Requires=encircle-api.service
+After=encircle-api.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Documents/Encircle
+ExecStart=/usr/bin/python3 -B sync/public_season.py
+TimeoutStartSec=infinity
+UMask=0077

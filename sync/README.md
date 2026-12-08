@@ -87,7 +87,28 @@ python3 sync/strava_sync.py import-season --local-only
 
 A successfully transferred queue entry is removed from the hosted database. The local token file and checkpoint remain private. Do not publish the shared territory map without confirming the applicable Strava data-use permissions.
 
-## Shared Graltitude callback (preferred)
-Encircle uses the existing Graltitude Worker hostname without changing the Strava callback domain. Visit `https://graltitude-desktop-sync.graltitude.workers.dev/encircle` once the new route is deployed. The separate Encircle enrollment records consent for the season; the Worker holds the shared app's refresh tokens so Graltitude and Encircle don't rotate copies independently.
+## Public season dashboard
 
-After friends have joined, run `python3 sync/strava_sync.py import-shared-season --local-only`. The organizer import key is stored in owner-only `shared-worker.json` in the existing state directory. This command imports only the separately enrolled athletes, not everyone who uses Graltitude. It never transfers their access or refresh tokens to the laptop. The older `import-season` command is for standalone local authorizations; avoid refreshing a local copy for an athlete who is also connected to the shared Worker.
+The public map, opt-in form and Encircle OAuth callback live under [the shared Worker](https://graltitude-desktop-sync.graltitude.workers.dev/encircle/). GitHub Pages serves the link in `docs/`. Earlier organizer-only registrations stay private until the rider signs up for the public board. The local and public boards read different sets of eligible rides.
+
+The Worker's D1 enrollment is the import queue. New connections get a new job immediately. The existing PostgreSQL instance scores rides on loopback. Only public outdoor rides on the current season list contribute to a published file. Each file contains grid indices, points and the largest enclosure. Each file replacement is atomic. The public map resolves ties across riders in the browser and fetches new versions as they arrive.
+
+The production SQL machine uses the user units in `sync/systemd/` and the existing owner-only `shared-worker.json` import credential. Install the units for this checkout with:
+
+```sh
+install -m 644 sync/systemd/*.service sync/systemd/*.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now encircle-api.service encircle-import.timer
+systemctl --user list-timers encircle-import.timer
+```
+
+The hosted standby runs on the default GitHub branch. It uses the separate `ENCIRCLE_STANDBY_KEY` secret in Actions and the Worker. After a three-minute grace period, a scheduled runner can score delayed jobs in a temporary PostgreSQL database using the same API and resume from compressed score checkpoints in D1. Overlapping completions are guarded by the enrollment generation. No ride data is uploaded to GitHub caches or artifacts. Public score files expire after seven days without a refresh. Revalidation normally runs daily and public enrollment expires after 30 days.
+
+Deploy from the sibling Graltitude checkout with the Encircle dependencies installed. The shared Wrangler configuration builds the public frontend, applies it only to the Encircle path and preserves the separate Graltitude callback routes.
+
+```sh
+npx wrangler d1 migrations apply graltitude-desktop-sessions --remote --config apps/api/wrangler.shared.jsonc
+npx wrangler deploy --keep-vars --config apps/api/wrangler.shared.jsonc
+```
+
+The manual `python3 sync/strava_sync.py import-shared-season --local-only` command still supports the organizer-only board. Do not refresh a local token copy for an athlete enrolled with the shared Worker.

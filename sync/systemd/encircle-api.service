@@ -1,0 +1,15 @@
+[Unit]
+Description=Encircle PostgreSQL scoring API
+Requires=encircle-postgres.service
+After=encircle-postgres.service
+
+[Service]
+WorkingDirectory=%h/Documents/Encircle
+Environment="DATABASE_URL=postgresql://%u@localhost/encircle?host=%h/.local/state/encircle/socket"
+ExecStart=/usr/bin/node server/index.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

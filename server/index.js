@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import pg from 'pg';
 import { scoreIndianaRide, scoringVersion } from '../src/scoring.js';
-import { getGame, getRide, initializeDatabase, removeRide, saveRide } from './database.js';
+import { getGame, getRide, initializeDatabase, removeRide, saveRide, seasonTerritory } from './database.js';
 
 const localHosts = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const maxBodyBytes = 24 * 1024 * 1024;
@@ -181,6 +181,14 @@ async function handleRequest(pool, request, response) {
     if (request.method === 'GET' && url.pathname === '/api/game') {
       const game = await getGame(pool, viewportBounds(url), url.searchParams.get("season") === "2026");
       return sendJson(response, 200, game);
+    }
+    if (request.method === 'POST' && url.pathname === '/api/season/territory') {
+      const { athlete, ids } = (await readJson(request)) ?? {};
+      if (typeof athlete !== 'string' || !/^[1-9]\d{0,19}$/.test(athlete) ||
+          !Array.isArray(ids) || ids.length > 40000 || ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id))) {
+        throw new RequestError(400, 'Invalid season ride selection.');
+      }
+      return sendJson(response, 200, await seasonTerritory(pool, athlete, [...new Set(ids)]));
     }
     if (request.method === 'POST' && url.pathname === '/api/rides') {
       return await importRide(pool, request, response);

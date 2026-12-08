@@ -146,3 +146,21 @@ export async function getGame(pool, bounds, season = false) {
   );
   return rows[0];
 }
+
+// Only rides verified against this rider's current public Strava activity list
+// may contribute to the published territory, including after a privacy change.
+export async function seasonTerritory(pool, athlete, ids) {
+  const { rows } = await pool.query(
+    `WITH eligible AS (
+       SELECT awards, enclosed FROM encircle.rides WHERE player_id = $1 AND id = ANY($2::text[])
+     ), totals AS (
+       SELECT (a->>0)::integer AS col, (a->>1)::integer AS row, sum((a->>2)::integer)::integer AS points
+       FROM eligible, jsonb_array_elements(awards) AS a GROUP BY 1, 2
+     )
+     SELECT COALESCE((SELECT jsonb_agg(jsonb_build_array(col,row,points) ORDER BY row,col) FROM totals), '[]') AS squares,
+            COALESCE((SELECT max(enclosed) FROM eligible), 0) AS enclosed,
+            (SELECT count(*)::integer FROM eligible) AS matched`,
+    [`strava-${athlete}`, ids],
+  );
+  return rows[0];
+}
