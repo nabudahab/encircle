@@ -56,3 +56,38 @@ class PublicSeasonTest(unittest.TestCase):
                 self.assertTrue(hosted["squares"])
                 season.process(job,"fixture",Path(tmp))
                 self.assertEqual(files[endpoint],hosted)
+
+    def test_shared_strava_forwards_activity_tickets_and_rate_limit_pauses_until_next_window(self):
+        seen_urls = []
+        def fake_request(_service, request):
+            seen_urls.append(request.full_url)
+            if "/activities?" in request.full_url:
+                return [{"id": 42, "start_date": "2026-08-01T12:00:00Z", "sport_type": "Ride", "ticket": "sig-42"}]
+            return {"latlng": {"data": [[40.42, -86.913], [40.421, -86.914]]}}
+        account = sync.SharedStrava("7", "key", public=True)
+        with patch.object(sync, "request_json", side_effect=fake_request):
+            account.get("/athlete/activities", page=1)
+            account.get("/activities/42/streams", keys="latlng,time", key_by_type="true")
+        self.assertIn("tickets=1", seen_urls[0])
+        self.assertIn("ticket=sig-42", seen_urls[1])
+        self.assertEqual(season.rate_limit_reset(1800), 2705)
+        self.assertEqual(season.rate_limit_reset(2699), 2705)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            sync.write_state(directory / "shared-worker.json", {"import_key": "key"})
+            jobs = [{"athlete": "1", "rider": str(uuid4()), "generation": str(uuid4())},
+                    {"athlete": "2", "rider": str(uuid4()), "generation": str(uuid4())}]
+            attempted = []
+            def fail_429(job, _key, _dir):
+                attempted.append(job["athlete"])
+                raise sync.StatusError("Shared Strava Worker", 429)
+            with patch.object(season, "worker", return_value=jobs), \
+                 patch.object(season, "process", side_effect=fail_429), \
+                 patch.object(season.time, "time", return_value=2000):
+                season.run(directory)
+                self.assertEqual(attempted, ["1"])
+                retries = sync.read_state(directory / "public-retries.json")
+                self.assertEqual(retries["_rate_limit_until"], 2705)
+                season.run(directory)
+                self.assertEqual(attempted, ["1"])

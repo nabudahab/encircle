@@ -278,7 +278,7 @@ class SyncTests(unittest.TestCase):
             with patch.object(sync, "request_json", return_value=[]) as request:
                 sync.SharedStrava("91", "test-key").get("/athlete/activities", page=2)
                 self.assertEqual(request.call_args.args[1].full_url,
-                                 sync.SHARED_WORKER + "/athletes/91/activities?page=2")
+                                 sync.SHARED_WORKER + "/athletes/91/activities?page=2&tickets=1")
 
     def test_historical_backfill_advances_only_completed_windows(self):
         since = Clock.current - timedelta(days=2)

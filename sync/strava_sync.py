@@ -562,6 +562,7 @@ class SharedStrava:
         self.public = public
         self.id = athlete_id
         self.key = key
+        self.tickets = {}
 
     def athlete_id(self):
         return int(self.id)
@@ -569,14 +570,23 @@ class SharedStrava:
     def get(self, path, **query):
         if path == "/athlete/activities":
             suffix = "/activities"
+            query["tickets"] = 1
         elif path.startswith("/activities/") and path.endswith("/streams"):
             suffix = path
+            ticket = self.tickets.get(path.split("/")[2])
+            if ticket:
+                query["ticket"] = ticket
         else:
             raise SyncError("Unsupported shared season request.")
         if self.public:
             query["public"] = 1
         url = f"{SHARED_WORKER}/athletes/{self.id}{suffix}?{urlencode(query)}"
-        return request_json("Shared Strava Worker", Request(url, headers={"Authorization": f"Bearer {self.key}", "User-Agent": "Encircle/1.0 (season importer)"}))
+        payload = request_json("Shared Strava Worker", Request(url, headers={"Authorization": f"Bearer {self.key}", "User-Agent": "Encircle/1.0 (season importer)"}))
+        if path == "/athlete/activities" and isinstance(payload, list):
+            for item in payload:
+                if isinstance(item, dict) and positive_id(item.get("id")) and isinstance(item.get("ticket"), str) and item["ticket"]:
+                    self.tickets[str(item["id"])] = item["ticket"]
+        return payload
 
 
 def import_shared_season(directory):

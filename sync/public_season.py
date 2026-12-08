@@ -58,12 +58,19 @@ def process(job, key, directory):
     print(f"Published {len(listed)} eligible rides, {len(territory['squares'])} scored squares.", flush=True)
 
 
+def rate_limit_reset(now=None):
+    current = int(time.time() if now is None else now)
+    return (current // 900 + 1) * 900 + 5
+
+
 def run(directory):
     key = (sync.read_state(directory / "shared-worker.json") or {}).get("import_key")
     if not key:
         raise sync.SyncError("Shared worker credential missing.")
     retry_file = directory / "public-retries.json"
     retries = sync.read_state(retry_file) or {}
+    if retries.get("_rate_limit_until", 0) > time.time():
+        return
     jobs = worker(key, "/imports")
     due = {j["generation"] for j in jobs}
     retries = {g: after for g, after in retries.items() if g in due}
@@ -75,7 +82,14 @@ def run(directory):
             process(job, key, directory)
             retries.pop(generation, None)
         except sync.SyncError as e:
-            delay = 900 if isinstance(e, sync.StatusError) and e.status == 429 else 120
+            if isinstance(e, sync.StatusError) and e.status == 429:
+                retry_at = rate_limit_reset()
+                retries["_rate_limit_until"] = retry_at
+                sync.write_state(retry_file, retries)
+                delay = max(0, retry_at - int(time.time()))
+                print(f"Import paused for {delay}s until next Strava window: {e}", file=sys.stderr, flush=True)
+                break
+            delay = 120
             retries[generation] = int(time.time()) + delay
             print(f"Import paused for {delay}s: {e}", file=sys.stderr, flush=True)
         sync.write_state(retry_file, retries)
