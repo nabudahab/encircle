@@ -36,6 +36,7 @@ def process(job, key, directory):
     # always restrict publication to the *current* list of public season rides.
     entries = cached.get("rides", {})
     valid = {}
+    print(f"Checking {len(listed)} eligible rides for one rider.", flush=True)
     for started, activity in listed:
         activity = str(activity)
         saved = entries.get(activity)

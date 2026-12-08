@@ -2,7 +2,10 @@
 Description=Encircle PostgreSQL cluster
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/bin/sh %h/Documents/Encircle/sync/systemd/ensure-postgres.sh
+Type=notify
+ExecStart=%h/.local/state/encircle/postgres/usr/lib/postgresql/16/bin/postgres -D %h/.local/state/encircle/pgdata -c listen_addresses= -c unix_socket_directories=%h/.local/state/encircle/socket
+KillSignal=SIGINT
+KillMode=mixed
+Restart=always
+RestartSec=3s
 UMask=0077
