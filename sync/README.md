@@ -86,3 +86,8 @@ python3 sync/strava_sync.py import-season --local-only
 ```
 
 A successfully transferred queue entry is removed from the hosted database. The local token file and checkpoint remain private. Do not publish the shared territory map without confirming the applicable Strava data-use permissions.
+
+## Shared Graltitude callback (preferred)
+Encircle uses the existing Graltitude Worker hostname without changing the Strava callback domain. Visit `https://graltitude-desktop-sync.graltitude.workers.dev/encircle` once the new route is deployed. The separate Encircle enrollment records consent for the season; the Worker holds the shared app's refresh tokens so Graltitude and Encircle don't rotate copies independently.
+
+After friends have joined, run `python3 sync/strava_sync.py import-shared-season --local-only`. The organizer import key is stored in owner-only `shared-worker.json` in the existing state directory. This command imports only the separately enrolled athletes, not everyone who uses Graltitude. It never transfers their access or refresh tokens to the laptop. The older `import-season` command is for standalone local authorizations; avoid refreshing a local copy for an athlete who is also connected to the shared Worker.

@@ -265,6 +265,21 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(listing.call_count, 4)
             self.assertTrue(all(call.args[1:] == (start, end) for call in listing.call_args_list))
 
+    def test_shared_worker_import_uses_only_enrolled_accounts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            sync.write_state(directory / "shared-worker.json", {"import_key": "test-key"})
+            with patch.object(sync, "request_json", return_value=["91", "92"]) as request, \
+                    patch.object(sync, "import_season_account") as importer:
+                sync.import_shared_season(directory)
+            self.assertEqual([call.args[0].athlete_id() for call in importer.call_args_list], [91, 92])
+            self.assertEqual(request.call_args.args[1].full_url, sync.SHARED_WORKER + "/accounts")
+            self.assertEqual(request.call_args.args[1].get_header("Authorization"), "Bearer test-key")
+            with patch.object(sync, "request_json", return_value=[]) as request:
+                sync.SharedStrava("91", "test-key").get("/athlete/activities", page=2)
+                self.assertEqual(request.call_args.args[1].full_url,
+                                 sync.SHARED_WORKER + "/athletes/91/activities?page=2")
+
     def test_historical_backfill_advances_only_completed_windows(self):
         since = Clock.current - timedelta(days=2)
         initial_end = since + timedelta(days=1)

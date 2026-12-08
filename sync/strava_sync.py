@@ -548,6 +548,67 @@ def import_rides(strava, directory, since):
           f"{counts['unavailable'] + counts['no usable GPS']}.")
 
 
+SHARED_WORKER = "https://graltitude-desktop-sync.graltitude.workers.dev/encircle"
+
+
+class SharedStrava:
+    def __init__(self, athlete_id, key):
+        self.id = athlete_id
+        self.key = key
+
+    def athlete_id(self):
+        return int(self.id)
+
+    def get(self, path, **query):
+        if path == "/athlete/activities":
+            suffix = "/activities"
+        elif path.startswith("/activities/") and path.endswith("/streams"):
+            suffix = path
+        else:
+            raise SyncError("Unsupported shared season request.")
+        url = f"{SHARED_WORKER}/athletes/{self.id}{suffix}?{urlencode(query)}"
+        return request_json("Shared Strava Worker", Request(url, headers={"Authorization": f"Bearer {self.key}"}))
+
+
+def import_shared_season(directory):
+    config = read_state(directory / "shared-worker.json") or {}
+    key = config.get("import_key")
+    if not isinstance(key, str) or not key:
+        raise SyncError("Shared Worker import key is not configured.")
+    accounts = request_json("Shared Strava Worker", Request(f"{SHARED_WORKER}/accounts",
+                                                            headers={"Authorization": f"Bearer {key}"}))
+    if not isinstance(accounts, list) or any(not isinstance(id, str) or not id.isascii() or not id.isdecimal()
+                                            or int(id) <= 0 for id in accounts):
+        raise SyncError("Shared Worker returned invalid accounts.")
+    if not accounts:
+        print("No friends have connected yet.")
+        return
+    failures = 0
+    for athlete_id in accounts:
+        try:
+            import_season_account(SharedStrava(athlete_id, key), directory)
+        except SyncError as error:
+            failures += 1
+            print(f"Athlete {athlete_id}: {error}", file=sys.stderr)
+    if failures:
+        raise SyncError("Some accounts could not finish. Run import-shared-season again to resume.")
+
+
+def import_season_account(strava, directory):
+    athlete_id = str(strava.athlete_id())
+    checkpoint = directory / f"season-2026-{athlete_id}.json"
+    handled = read_state(checkpoint) or {}
+    for started_at, activity_id in list_rides(strava, SEASON_START, SEASON_END):
+        key = str(activity_id)
+        if handled.get(key) == started_at.isoformat():
+            continue
+        outcome = import_ride(strava, started_at, activity_id, season=True)
+        handled[key] = started_at.isoformat()
+        write_state(checkpoint, handled)
+        print(f"Athlete {athlete_id}, ride {activity_id}: {outcome}", flush=True)
+    print(f"Athlete {athlete_id}: season import complete.")
+
+
 def import_season(directory):
     # Preserve a pre-multi-account authorization without replacing newer rotated tokens.
     legacy = read_state(directory / "tokens.json")
@@ -565,17 +626,7 @@ def import_season(directory):
             strava = Strava(directory, athlete_id)
             if str(strava.athlete_id()) != athlete_id:
                 raise SyncError("Account token does not match its athlete ID.")
-            checkpoint = directory / f"season-2026-{athlete_id}.json"
-            handled = read_state(checkpoint) or {}
-            for started_at, activity_id in list_rides(strava, SEASON_START, SEASON_END):
-                key = str(activity_id)
-                if handled.get(key) == started_at.isoformat():
-                    continue
-                outcome = import_ride(strava, started_at, activity_id, season=True)
-                handled[key] = started_at.isoformat()
-                write_state(checkpoint, handled)
-                print(f"Athlete {athlete_id}, ride {activity_id}: {outcome}", flush=True)
-            print(f"Athlete {athlete_id}: season import complete.")
+            import_season_account(strava, directory)
         except SyncError as error:
             failures += 1
             print(f"Athlete {athlete_id}: {error}", file=sys.stderr)
@@ -589,6 +640,8 @@ def main(argv=None):
     subcommands.add_parser("authorize", help="Connect your own Strava account on this laptop")
     season = subcommands.add_parser("import-season", help="Import August 1–December 5, 2026 for all connected accounts")
     season.add_argument("--local-only", action="store_true", required=True)
+    shared = subcommands.add_parser("import-shared-season", help="Import friends connected through the shared Cloudflare Worker")
+    shared.add_argument("--local-only", action="store_true", required=True)
     run = subcommands.add_parser("import", help="Fetch your rides once and import them into Encircle")
     run.add_argument("--local-only", action="store_true", required=True,
                      help=f"Opt in to sending GPS streams to {ENCIRCLE_RIDES}")
@@ -602,6 +655,9 @@ def main(argv=None):
             run.error("--since must be YYYY-MM-DD (UTC) or an ISO timestamp with a timezone")
     try:
         with locked_state() as directory:
+            if args.command == "import-shared-season":
+                import_shared_season(directory)
+                return 0
             if args.command == "import-season":
                 import_season(directory)
                 return 0
