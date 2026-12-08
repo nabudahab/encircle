@@ -69,8 +69,16 @@ function normalizeRide(body) {
   }
 
   const startedAt = date.toISOString();
-  const playerId = clubYear.format(date).padStart(4, '0');
-  const id = createHash('sha256').update(JSON.stringify([startedAt, normalized])).digest('hex');
+  const athleteId = body?.athleteId;
+  if (athleteId !== undefined && (typeof athleteId !== 'string' || !/^[1-9][0-9]{0,19}$/.test(athleteId))) {
+    throw new RequestError(400, 'athleteId must be a positive Strava athlete ID.');
+  }
+  if (athleteId && (date < new Date('2026-08-01T00:00:00-04:00') || date >= new Date('2026-12-06T00:00:00-05:00'))) {
+    throw new RequestError(400, 'Strava rides must start between August 1 and December 5, 2026 in Indiana.');
+  }
+  const playerId = athleteId ? `strava-${athleteId}` : clubYear.format(date).padStart(4, '0');
+  const identity = athleteId ? [playerId, startedAt, normalized] : [startedAt, normalized];
+  const id = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
   return { id, playerId, startedAt, segments: normalized };
 }
 
@@ -171,7 +179,7 @@ async function handleRequest(pool, request, response) {
       return sendJson(response, 200, { status: 'ok' });
     }
     if (request.method === 'GET' && url.pathname === '/api/game') {
-      const game = await getGame(pool, viewportBounds(url));
+      const game = await getGame(pool, viewportBounds(url), url.searchParams.get("season") === "2026");
       return sendJson(response, 200, game);
     }
     if (request.method === 'POST' && url.pathname === '/api/rides') {

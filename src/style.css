@@ -306,6 +306,7 @@ select:disabled { opacity: 1; padding-right: 19px; min-width: 125px; }
 }
 .rider-name { overflow: hidden; text-overflow: ellipsis; font-weight: 670; white-space: nowrap; }
 .rider-value { font: 700 20px/1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -0.05em; }
+.rider-value small { display: block; margin-top: 4px; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; letter-spacing: 0; text-align: right; }
 .board-empty { padding: 17px 5px 20px; font-size: 14px; color: var(--muted); line-height: 1.45; }
 
 .legend-card {
@@ -387,7 +388,7 @@ dialog p { margin: 8px 0 14px; line-height: 1.45; color: var(--muted); }
   h1 { font-size: clamp(43px, 11.4vw, 61px); }
   .club-name { font-size: 13px; }
   .intro-description { font-size: 14px; margin-top: 9px; }
-  .intro-actions { width: 100%; justify-content: space-between; }
+  .intro-actions { width: 100%; justify-content: space-between; flex-wrap: wrap; }
   select { height: 41px; min-width: 163px; }
   .intro-actions .primary-button { min-height: 41px; order: 1; }
   .select-wrap svg { top: 11px; }
@@ -397,6 +398,8 @@ dialog p { margin: 8px 0 14px; line-height: 1.45; color: var(--muted); }
   .map-place svg { width: 15px; height: 15px; }
   .map-body { height: clamp(340px, 53vh, 480px); }
   .map-controls { top: 10px; right: 10px; }
+  .map-controls button, .icon-button, .detail-heading button { width: 44px; height: 44px; }
+  .board-tab, #region-view, #clear-rider { min-height: 44px; }
   .map-footer { min-height: 40px; font-size: 11px; gap: 5px; }
   .map-footer svg { width: 13px; height: 13px; }
   .map-footer .map-hint svg { display: none; }

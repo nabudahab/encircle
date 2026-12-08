@@ -103,15 +103,21 @@ export async function removeRide(pool, id) {
   return writeTransaction(pool, (client) => withdrawRide(client, id));
 }
 
-export async function getGame(pool, bounds) {
+export async function getGame(pool, bounds, season = false) {
   const { rows } = await pool.query(
-    `WITH cell_rankings AS (
+    `WITH filtered_cells AS (
+       SELECT column_index, row_index, jsonb_object_agg(score.player_id, score.points) AS scores
+       FROM encircle.cells
+       CROSS JOIN LATERAL jsonb_each(cells.scores) AS score(player_id, points)
+       WHERE (score.player_id LIKE 'strava-%') = $5::boolean
+       GROUP BY column_index, row_index
+     ), cell_rankings AS (
        SELECT score.player_id,
               rank() OVER (
                 PARTITION BY cells.column_index, cells.row_index
                 ORDER BY score.points::integer DESC
               ) AS cell_rank
-       FROM encircle.cells
+       FROM filtered_cells AS cells
        CROSS JOIN LATERAL jsonb_each_text(cells.scores) AS score(player_id, points)
      ), holdings AS (
        SELECT player_id, count(*)::integer AS held
@@ -121,6 +127,7 @@ export async function getGame(pool, bounds) {
      ), best_captures AS (
        SELECT player_id AS "playerId", max(enclosed) AS enclosed
        FROM encircle.rides
+       WHERE (player_id LIKE 'strava-%') = $5::boolean
        GROUP BY player_id
      ), standings AS (
        SELECT best_captures."playerId", COALESCE(holdings.held, 0) AS held
@@ -128,14 +135,14 @@ export async function getGame(pool, bounds) {
        LEFT JOIN holdings ON holdings.player_id = best_captures."playerId"
      ), viewport AS (
        SELECT column_index AS "column", row_index AS "row", scores
-       FROM encircle.cells
+       FROM filtered_cells
        WHERE $1::integer IS NULL
           OR (column_index BETWEEN $1 AND $3 AND row_index BETWEEN $2 AND $4)
      )
      SELECT COALESCE((SELECT jsonb_agg(viewport) FROM viewport), '[]'::jsonb) AS cells,
             COALESCE((SELECT jsonb_agg(best_captures) FROM best_captures), '[]'::jsonb) AS captures,
             COALESCE((SELECT jsonb_agg(standings) FROM standings), '[]'::jsonb) AS standings`,
-    bounds ?? [null, null, null, null],
+    [...(bounds ?? [null, null, null, null]), season],
   );
   return rows[0];
 }

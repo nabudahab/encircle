@@ -5,7 +5,7 @@ import {
   Maximize, Minus, MousePointer2, Plus, Trophy, Upload, X, createIcons,
 } from "lucide";
 import "./style.css";
-import { demoFor, withYearPlayers } from "./demo.js";
+import { demoFor, withPlayers } from "./demo.js";
 import { regions } from "./regions.js";
 import { createTerritoryMap, decorateCells } from "./territory-map.js";
 import { readGpx, requestGame } from "./ride-import.js";
@@ -13,7 +13,9 @@ import { midwestGrid } from "./grid.js";
 
 const $ = (id) => document.getElementById(id);
 const localMode = import.meta.env.VITE_USE_LOCAL_API === "true";
+const seasonMode = localMode && new URLSearchParams(location.search).get("mode") !== "years";
 const number = new Intl.NumberFormat("en-US");
+const area = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const availableRegions = localMode ? regions.filter(({ id }) => id === "indiana") : regions;
 let region = availableRegions[0];
 let game = localMode ? { cells: [], riders: [], captures: [] } : demoFor(region);
@@ -100,6 +102,12 @@ function renderLeaderboard() {
     name.textContent = rider.name;
     value.className = "rider-value";
     value.textContent = number.format(score);
+    if (seasonMode) {
+      const size = document.createElement("small");
+      size.textContent = `${area.format(score * 0.04)} mi²`;
+      value.append(size);
+      button.setAttribute("aria-label", `Rank ${rank}, ${rider.name}, ${number.format(score)} squares, ${size.textContent}. Highlight territory.`);
+    }
     button.append(position, avatar(rider), name, value);
     item.append(button);
     return item;
@@ -108,13 +116,16 @@ function renderLeaderboard() {
   if (!rows.length) {
     const empty = document.createElement("li");
     empty.className = "board-empty";
-    empty.textContent = liveLoading ? "Loading ride years…" :
+    empty.textContent = liveLoading ? "Loading territory…" :
       liveError ? "Start the local Encircle server and reload this page." :
       board === "capture" && cells.length ? "No imported ride has closed a loop around a square yet." :
-      localMode ? "Import a GPX ride to start the Indiana leaderboard." : "There are no scores in this region yet.";
+      localMode ? (seasonMode ? "No season rides yet. Connect accounts and run the Strava season import." : "Import a GPX ride to start the Indiana leaderboard.") : "There are no scores in this region yet.";
     rows.push(empty);
   }
   list.replaceChildren(...rows);
+  if (seasonMode && !liveLoading && !liveError) {
+    $("standings-summary").textContent = `${area.format(cells.length * 0.04)} mi² of combined territory`;
+  }
 }
 
 function showSquare(key) {
@@ -181,10 +192,10 @@ function applyGame(nextGame, recenter = false) {
 
 async function refreshLiveGame(recenter = false) {
   try {
-    const data = await requestGame("game");
+    const data = await requestGame(seasonMode ? "game?season=2026" : "game");
     liveError = false;
     liveLoading = false;
-    applyGame(withYearPlayers(data), recenter);
+    applyGame(withPlayers(data), recenter);
   } catch (error) {
     liveLoading = false;
     liveError = true;
@@ -286,13 +297,13 @@ $("import-form").addEventListener("submit", async (event) => {
 });
 
 if (localMode) {
-  $("mode-label").textContent = "Local year test";
+  $("mode-label").textContent = seasonMode ? "2026 season" : "Local year test";
   $("mode-badge").classList.add("local-mode");
-  $("intro-description").textContent = "Your Indiana rides compete by the year you rode them.";
-  $("standings-title").textContent = "Year standings";
-  $("rank-label").textContent = "Rank / year";
-  $("standings-summary").textContent = "One player per ride year";
-  $("open-import").hidden = false;
+  $("intro-description").textContent = seasonMode ? "Strava territory in Indiana · August 1–December 5, 2026." : "Your Indiana rides compete by the year you rode them.";
+  $("standings-title").textContent = seasonMode ? "Rider standings" : "Year standings";
+  $("rank-label").textContent = seasonMode ? "Rank / rider" : "Rank / year";
+  $("standings-summary").textContent = seasonMode ? "Squares held by connected athletes" : "One player per ride year";
+  $("open-import").hidden = seasonMode;
   $("region").disabled = true;
   refreshLiveGame(true).catch(() => {});
 }

@@ -1,6 +1,6 @@
 # Local Strava import
 
-This Python 3.10+ script imports your own outdoor cycling activities into Encircle. It runs once per command on Linux or macOS and uses only the Python standard library. Run it against your laptop's private Encircle instance at `http://127.0.0.1:3001`. Encircle handles scoring, database writes, and duplicate detection.
+This Python 3.10+ script imports authorized outdoor cycling activities into Encircle. It runs once per command on Linux or macOS and uses only the Python standard library. Run it against your laptop's private Encircle instance at `http://127.0.0.1:3001`. Encircle handles scoring, database writes, and duplicate detection.
 
 ## Connect your Strava account
 
@@ -26,7 +26,19 @@ Use the same environment variables in later shells. For persistent client creden
 }
 ```
 
-## Import rides
+## Import the 2026 season
+
+Repeat `authorize` for each consenting athlete (switch Strava accounts in the browser between runs). Each account's tokens and checkpoint are kept separately; existing single-account tokens migrate automatically. Check your [Strava API settings](https://www.strava.com/settings/api) for athlete capacity. Keep the dashboard private and obtain approval for shared display as described in the [project README](../README.md).
+
+Start the local API, then run:
+
+```bash
+python3 sync/strava_sync.py import-season --local-only
+```
+
+This imports the outdoor GPS rides of all connected accounts from August 1 through December 5, 2026 inclusive, using Indianapolis local time. Rerun to resume interrupted imports or find late uploads. Reload the dashboard to see each athlete's scored Indiana territory. An account with no scored rides does not appear on the map.
+
+## Legacy year-test import
 
 Start the local Encircle API on port `3001` and choose an inclusive start date for the first import. A date means midnight UTC. You can also pass a timestamp with an explicit timezone, such as `2026-11-01T08:00:00-05:00`. [Local API setup](../server/README.md)
 
@@ -55,3 +67,22 @@ python3 -B -m unittest discover -s sync -v
 ```
 
 The tests use fake credentials and loopback mock endpoints for OAuth, Strava, and Encircle.
+
+## Remote connection-only portal
+
+Friends can authorize in a mobile browser without installing anything. The portal obtains consent and exchanges each authorization code, but never exposes the private ride API or automatically imports rides.
+
+For a free Render deployment, use the repository's `render.yaml` Blueprint. Set the existing Strava client ID and secret as environment secrets, and set the Strava application's Authorization Callback Domain to the resulting Render hostname. Send friends the HTTPS portal URL. The free Render database expires after 30 days, so transfer the connections before then. Do not store raw GPS tracks or existing ride data on Render.
+
+After friends have connected, use the Render database's **external** connection string with TLS (append `sslmode=require` if absent) to transfer their accounts into your existing private state directory. Install the optional connection dependency in a virtual environment:
+
+```bash
+python3 -m venv ~/.local/state/encircle-strava/venv
+~/.local/state/encircle-strava/venv/bin/pip install -r sync/requirements.txt
+read -rsp 'Hosted database URL: ' DATABASE_URL; printf '\n'; export DATABASE_URL
+~/.local/state/encircle-strava/venv/bin/python sync/web_connections.py
+unset DATABASE_URL
+python3 sync/strava_sync.py import-season --local-only
+```
+
+A successfully transferred queue entry is removed from the hosted database. The local token file and checkpoint remain private. Do not publish the shared territory map without confirming the applicable Strava data-use permissions.

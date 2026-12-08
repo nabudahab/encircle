@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Import one athlete's outdoor Strava rides into the local Encircle API."""
+"""Import authorized athletes' outdoor Strava rides into the local Encircle API."""
 
 import argparse
 from collections import Counter
@@ -19,6 +19,7 @@ import stat
 import sys
 import tempfile
 import time
+from zoneinfo import ZoneInfo
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -30,6 +31,8 @@ ENCIRCLE_RIDES = "http://127.0.0.1:3001/api/rides"
 SCOPE = "activity:read"
 BIKE_SPORTS = {"Ride", "MountainBikeRide", "GravelRide", "EBikeRide",
                "EMountainBikeRide", "Handcycle", "Velomobile"}
+SEASON_START = datetime(2026, 8, 1, tzinfo=ZoneInfo("America/Indiana/Indianapolis"))
+SEASON_END = datetime(2026, 12, 6, tzinfo=ZoneInfo("America/Indiana/Indianapolis"))
 LOOKBACK = timedelta(days=7)
 WINDOW = timedelta(days=30)
 PAGE_SIZE = 200
@@ -240,11 +243,48 @@ def positive_id(value):
     return type(value) is int and value > 0
 
 
+def exchange_tokens(client_id, client_secret, grant_type, athlete_id=None, **params):
+    form = urlencode({"client_id": client_id, "client_secret": client_secret,
+                      "grant_type": grant_type, **params}).encode()
+    request = Request(f"{STRAVA_OAUTH}/token", data=form)
+    try:
+        # Code use and refresh-token rotation may succeed even if the response is lost.
+        payload = request_json("Strava token endpoint", request, attempts=1)
+    except StatusError as error:
+        if error.status not in {400, 401}:
+            raise
+        raise SyncError(f"{error} Check your client settings and run authorize again.") from None
+    if not isinstance(payload, dict):
+        raise SyncError("Strava returned an invalid token response.")
+    if "scope" in payload and not valid_scope(payload["scope"]):
+        raise SyncError("Strava returned a token with unexpected permissions.")
+    if grant_type == "authorization_code":
+        athlete = payload.get("athlete")
+        athlete_id = athlete.get("id") if isinstance(athlete, dict) else None
+    tokens = {"client_id": client_id, "athlete_id": athlete_id,
+              "access_token": payload.get("access_token"), "refresh_token": payload.get("refresh_token"),
+              "expires_at": payload.get("expires_at")}
+    if not valid_tokens(tokens):
+        raise SyncError("Strava returned an incomplete token response.")
+    return tokens
+
+
 class Strava:
-    def __init__(self, directory):
+    def __init__(self, directory, athlete_id=None):
+        self.directory = directory
         self.client_id, self.client_secret = client_credentials(directory)
         self.path = directory / "tokens.json"
         self.tokens = read_state(self.path)
+        if athlete_id is not None:
+            self.path = directory / f"tokens-{athlete_id}.json"
+            self.tokens = read_state(self.path)
+        elif valid_tokens(self.tokens):
+            self.path = directory / f"tokens-{self.tokens['athlete_id']}.json"
+            existing = read_state(self.path)
+            if existing is None:
+                write_state(self.path, self.tokens)
+            else:
+                self.tokens = existing
 
     def authorize(self):
         code = authorization_code(self.client_id)
@@ -252,31 +292,15 @@ class Strava:
         print("Strava authorization saved. Run the import command when ready.")
 
     def exchange(self, grant_type, **params):
-        form = urlencode({"client_id": self.client_id, "client_secret": self.client_secret,
-                          "grant_type": grant_type, **params}).encode()
-        request = Request(f"{STRAVA_OAUTH}/token", data=form)
-        try:
-            # Code use and refresh-token rotation may succeed even if the response is lost.
-            payload = request_json("Strava token endpoint", request, attempts=1)
-        except StatusError as error:
-            if error.status not in {400, 401}:
-                raise
-            raise SyncError(f"{error} Check your client settings and run authorize again.") from None
-        if not isinstance(payload, dict):
-            raise SyncError("Strava returned an invalid token response.")
-        if "scope" in payload and not valid_scope(payload["scope"]):
-            raise SyncError("Strava returned a token with unexpected permissions.")
-        if grant_type == "authorization_code":
-            athlete = payload.get("athlete")
-            athlete_id = athlete.get("id") if isinstance(athlete, dict) else None
-        else:
-            athlete_id = self.tokens["athlete_id"]
-        tokens = {"client_id": self.client_id, "athlete_id": athlete_id,
-                  "access_token": payload.get("access_token"), "refresh_token": payload.get("refresh_token"),
-                  "expires_at": payload.get("expires_at")}
-        if not valid_tokens(tokens):
-            raise SyncError("Strava returned an incomplete token response.")
+        tokens = exchange_tokens(self.client_id, self.client_secret, grant_type,
+                                 athlete_id=self.tokens.get("athlete_id") if self.tokens else None, **params)
+        athlete_id = tokens["athlete_id"]
+        self.path = self.directory / f"tokens-{athlete_id}.json"
         write_state(self.path, tokens)
+        latest = self.directory / "tokens.json"
+        previous = read_state(latest)
+        if grant_type == "authorization_code" or not previous or previous.get("athlete_id") == athlete_id:
+            write_state(latest, tokens)
         self.tokens = tokens
 
     def athlete_id(self):
@@ -443,7 +467,7 @@ def track_segments(streams):
     return segments
 
 
-def import_ride(strava, started_at, activity_id):
+def import_ride(strava, started_at, activity_id, *, season=False):
     try:
         streams = strava.get(f"/activities/{activity_id}/streams", keys="latlng,time", key_by_type="true")
     except StatusError as error:
@@ -453,7 +477,10 @@ def import_ride(strava, started_at, activity_id):
     segments = track_segments(streams)
     if not segments:
         return "no usable GPS"
-    body = json.dumps({"startedAt": started_at.isoformat(), "segments": segments},
+    ride = {"startedAt": started_at.isoformat(), "segments": segments}
+    if season:
+        ride["athleteId"] = str(strava.athlete_id())
+    body = json.dumps(ride,
                       allow_nan=False, separators=(",", ":")).encode()
     request = Request(ENCIRCLE_RIDES, data=body, headers={"Content-Type": "application/json"})
     response = request_json("Encircle API", request)
@@ -521,10 +548,47 @@ def import_rides(strava, directory, since):
           f"{counts['unavailable'] + counts['no usable GPS']}.")
 
 
+def import_season(directory):
+    # Preserve a pre-multi-account authorization without replacing newer rotated tokens.
+    legacy = read_state(directory / "tokens.json")
+    if valid_tokens(legacy):
+        path = directory / f"tokens-{legacy['athlete_id']}.json"
+        if not path.exists():
+            write_state(path, legacy)
+    accounts = sorted(directory.glob("tokens-*.json"))
+    if not accounts:
+        raise SyncError("Connect at least one account with authorize first.")
+    failures = 0
+    for path in accounts:
+        athlete_id = path.stem.removeprefix("tokens-")
+        try:
+            strava = Strava(directory, athlete_id)
+            if str(strava.athlete_id()) != athlete_id:
+                raise SyncError("Account token does not match its athlete ID.")
+            checkpoint = directory / f"season-2026-{athlete_id}.json"
+            handled = read_state(checkpoint) or {}
+            for started_at, activity_id in list_rides(strava, SEASON_START, SEASON_END):
+                key = str(activity_id)
+                if handled.get(key) == started_at.isoformat():
+                    continue
+                outcome = import_ride(strava, started_at, activity_id, season=True)
+                handled[key] = started_at.isoformat()
+                write_state(checkpoint, handled)
+                print(f"Athlete {athlete_id}, ride {activity_id}: {outcome}", flush=True)
+            print(f"Athlete {athlete_id}: season import complete.")
+        except SyncError as error:
+            failures += 1
+            print(f"Athlete {athlete_id}: {error}", file=sys.stderr)
+    if failures:
+        raise SyncError("Some accounts could not finish. Run import-season again to resume.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subcommands = parser.add_subparsers(dest="command", required=True)
     subcommands.add_parser("authorize", help="Connect your own Strava account on this laptop")
+    season = subcommands.add_parser("import-season", help="Import August 1–December 5, 2026 for all connected accounts")
+    season.add_argument("--local-only", action="store_true", required=True)
     run = subcommands.add_parser("import", help="Fetch your rides once and import them into Encircle")
     run.add_argument("--local-only", action="store_true", required=True,
                      help=f"Opt in to sending GPS streams to {ENCIRCLE_RIDES}")
@@ -538,6 +602,9 @@ def main(argv=None):
             run.error("--since must be YYYY-MM-DD (UTC) or an ISO timestamp with a timezone")
     try:
         with locked_state() as directory:
+            if args.command == "import-season":
+                import_season(directory)
+                return 0
             strava = Strava(directory)
             if args.command == "authorize":
                 strava.authorize()

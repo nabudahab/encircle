@@ -31,27 +31,28 @@ npm run build
 
 The build writes the static frontend to `dist/`.
 
-## Test your own Indiana rides
+## 2026 Strava season
 
-Start local PostgreSQL 16 or newer and the API using the [server setup](server/README.md). In a second terminal, start the dashboard in year-test mode.
+Start local PostgreSQL 16 or newer and the API using the [server setup](server/README.md). In a second terminal, start the dashboard:
 
 ```sh
 VITE_USE_LOCAL_API=true npm run dev
 ```
 
-Open the local Vite URL. Select **Import GPX** and choose one or more dated GPX files. Each calendar year in Indianapolis time competes as its own player. The local board begins empty and covers Indiana only.
+The local dashboard defaults to the Indiana Strava season, August 1 through December 5, 2026 (Indianapolis time). Each connected athlete has their own territory color and standings entry for scored rides. Select a rider to highlight their territory. The previous GPX/year test remains available at `/?mode=years`.
 
-To use Strava, connect your account once with the [Python setup guide](sync/README.md), then run the importer manually with the API running. Set `--since` on the first run to backfill your ride history. Run the final command daily as needed and reload the dashboard.
+Follow the [Strava setup guide](sync/README.md) to authorize each participating account, then import the season:
 
 ```sh
-python3 sync/strava_sync.py authorize
-python3 sync/strava_sync.py import --local-only --since 2024-01-01
-python3 sync/strava_sync.py import --local-only
+python3 sync/strava_sync.py authorize  # repeat for each consenting athlete
+python3 sync/strava_sync.py import-season --local-only
 ```
+
+Reload the dashboard after imports. Interrupted imports can be resumed by running the same command again. Keep the dashboard private until Strava approves the proposed shared use.
 
 Imports keep raw GPS tracks in memory for scoring. PostgreSQL stores current scores for occupied squares and compact contributions for rides that score in Indiana. Imports and withdrawals update only the affected squares. Matching timestamps and tracks deduplicate. An edited or differently exported track can produce a second ride, and Strava edits or removals currently require [manual withdrawal](server/README.md#api).
 
-The pilot keeps the API and dashboard on loopback for the single rider. It splits recorded tracks at a two-kilometer position gap. GPX import also preserves recorded segment breaks and splits gaps over five minutes. The Strava collector uses its own stricter gap thresholds. The scorer finds enclosed squares by flood-filling from outside the ride's grid outline. Squares that touch at a corner form a continuous outline. A one-square bridge counts toward detecting enclosure. Points go to the squares the ride crossed and the squares inside its outline. A square is eligible when its center is inside the current Census boundary.
+The pilot keeps the API and dashboard on loopback for private local testing. It splits recorded tracks at a two-kilometer position gap. GPX import also preserves recorded segment breaks and splits gaps over five minutes. The Strava collector uses its own stricter gap thresholds. The scorer finds enclosed squares by flood-filling from outside the ride's grid outline. Squares that touch at a corner form a continuous outline. A one-square bridge counts toward detecting enclosure. Points go to the squares the ride crossed and the squares inside its outline. A square is eligible when its center is inside the current Census boundary.
 
 ## Recommended architecture for the club
 

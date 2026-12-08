@@ -70,18 +70,18 @@ export function demoFor(region) {
   };
 }
 
-export function withYearPlayers(game) {
+export function withPlayers(game) {
   const ids = new Set(game.captures.map(({ playerId }) => playerId));
   for (const { scores } of game.cells) {
     for (const id of Object.keys(scores)) ids.add(id);
   }
   return {
     ...game,
-    riders: [...ids].sort().map((id) => ({
+    riders: [...ids].sort().map((id, index) => ({
       id,
-      name: id,
+      name: id.startsWith("strava-") ? `Athlete ${id.slice(7)}` : id,
       short: id.slice(-2),
-      color: colors[Number(id) % colors.length],
+      color: colors[(id.startsWith("strava-") ? index : Number(id)) % colors.length],
     })),
   };
 }

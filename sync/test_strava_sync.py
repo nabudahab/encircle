@@ -244,6 +244,27 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(sync.main(first), 0)
             self.assertEqual(posted_bodies[7:], [posted_bodies[index] for index in (0, 4, 5, 6)])
 
+    def test_season_import_isolated_accounts_and_fixed_dates(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+                "STRAVA_CLIENT_ID": "123", "STRAVA_CLIENT_SECRET": "fake-secret"}):
+            directory = Path(temp)
+            for athlete in (91, 92):
+                sync.write_state(directory / f"tokens-{athlete}.json", {
+                    "client_id": "123", "athlete_id": athlete,
+                    "access_token": "access", "refresh_token": "refresh", "expires_at": 4_000_000_000})
+            start, end = sync.SEASON_START, sync.SEASON_END
+            self.assertEqual(start.isoformat(), "2026-08-01T00:00:00-04:00")
+            self.assertEqual(end.isoformat(), "2026-12-06T00:00:00-05:00")
+            with patch.object(sync, "list_rides", return_value=[(start, 1)]) as listing, \
+                    patch.object(sync, "import_ride", return_value="imported") as ride, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                sync.import_season(directory)
+                sync.import_season(directory)
+            self.assertEqual([call.args[0].athlete_id() for call in ride.call_args_list], [91, 92])
+            self.assertTrue(all(call.kwargs == {"season": True} for call in ride.call_args_list))
+            self.assertEqual(listing.call_count, 4)
+            self.assertTrue(all(call.args[1:] == (start, end) for call in listing.call_args_list))
+
     def test_historical_backfill_advances_only_completed_windows(self):
         since = Clock.current - timedelta(days=2)
         initial_end = since + timedelta(days=1)

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: encircle-connect
+    runtime: python
+    plan: free
+    buildCommand: pip install -r sync/requirements.txt
+    startCommand: python sync/strava_connect.py
+    healthCheckPath: /connect
+    envVars:
+      - key: STRAVA_CLIENT_ID
+        sync: false
+      - key: STRAVA_CLIENT_SECRET
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: encircle-connections
+          property: connectionString
+databases:
+  - name: encircle-connections
+    plan: free
+    databaseName: encircle_connections
