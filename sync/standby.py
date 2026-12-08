@@ -63,6 +63,7 @@ def main():
     if sys.argv[1:] == ["--check"]:
         print("true" if jobs else "false")
         return
+    incomplete = False
     for job in jobs:
         try:
             process(job, key)
@@ -72,7 +73,13 @@ def main():
             if error.status == 429:
                 print("Strava rate limit reached. Progress saved for the next run.")
                 return
-            raise
+            incomplete = True
+            print(f"An enrollment could not finish (HTTP {error.status}).", file=sys.stderr)
+        except sync.SyncError as error:
+            incomplete = True
+            print(f"An enrollment could not finish: {error}", file=sys.stderr)
+    if incomplete:
+        sys.exit("Remaining enrollments will be retried.")
 
 
 if __name__ == "__main__":

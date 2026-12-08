@@ -321,7 +321,7 @@ if (liveMode) {
     if (joined) history.replaceState(null, "", location.pathname);
     const status = $("season-status");
     function message(text) {
-      status.textContent = text;
+      if (status.textContent !== text) status.textContent = text;
       status.hidden = !text;
     }
     if (joined) message("Strava connected. Your rides are queued. Check back in a few minutes.");
@@ -330,9 +330,10 @@ if (liveMode) {
         const {members, game: next} = await load();
         const mine = members.find(member => member.id === ownRider);
         const pending = members.filter(member => !member.version).length;
+        const wasUnavailable = liveLoading || liveError;
         liveLoading = liveError = false;
         if (next) applyGame(next, !cells.length && next.cells.length > 0);
-        else renderLeaderboard();
+        else if (wasUnavailable) renderLeaderboard();
         if (mine && !mine.version) message("Strava connected. Your rides are queued. Check back in a few minutes.");
         else if (mine && mine.version) {
           const scored = game.cells.some(cell => mine.id in cell.scores);
