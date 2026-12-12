@@ -250,6 +250,9 @@ select:disabled { opacity: 1; padding-right: 19px; min-width: 125px; }
 .card-icon svg { width: 20px; height: 20px; }
 .card-heading h2 { font: 700 25px/1.08 var(--display); letter-spacing: -0.055em; }
 .card-heading p { margin-top: 4px; color: #dae2d5; font-size: 13px; }
+.group-coverage { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--edge); background: var(--mist); font-size: 13.5px; font-weight: 670; line-height: 1.3; }
+.group-coverage strong { font: 700 32px/1 var(--display); letter-spacing: -0.05em; }
+.group-coverage small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .board-tabs {
   display: grid;
   grid-template-columns: 1.16fr 1fr;
@@ -273,7 +276,7 @@ select:disabled { opacity: 1; padding-right: 19px; min-width: 125px; }
 }
 .board-tab[aria-pressed="true"] { border-color: #d3ddce; background: var(--paper); color: var(--ink); }
 .board-tab:hover:not([aria-pressed="true"]) { background: #e3e9dc; }
-.board-labels { display: flex; justify-content: space-between; padding: 3px 18px 6px; color: var(--muted); font-size: 12px; font-weight: 640; }
+.board-labels { display: flex; justify-content: space-between; gap: 9px; padding: 3px 18px 6px; color: var(--muted); font-size: 12px; font-weight: 640; }
 .rider-list { margin: 0 13px 11px; padding: 0; list-style: none; }
 .rider-list li + li { border-top: 1px solid #e5e9e0; }
 .rider-row {
@@ -281,9 +284,9 @@ select:disabled { opacity: 1; padding-right: 19px; min-width: 125px; }
   grid-template-columns: 20px 33px minmax(0, 1fr) auto;
   width: 100%;
   align-items: center;
-  gap: 9px;
+  gap: 4px 9px;
   min-height: 53px;
-  padding: 5px 5px;
+  padding: 8px 5px;
   border: 0;
   border-radius: 5px;
   background: transparent;
@@ -291,6 +294,7 @@ select:disabled { opacity: 1; padding-right: 19px; min-width: 125px; }
   font-size: 14px;
 }
 .rider-row:hover, .rider-row[aria-pressed="true"] { background: #edf1e8; }
+.rider-rank, .rider-row .rider-avatar { grid-row: 1 / span 2; }
 .rider-rank { text-align: center; font: 650 14px/1 var(--display); color: var(--muted); }
 .rider-avatar {
   display: grid;
@@ -307,6 +311,7 @@ select:disabled { opacity: 1; padding-right: 19px; min-width: 125px; }
 .rider-name { overflow: hidden; text-overflow: ellipsis; font-weight: 670; white-space: nowrap; }
 .rider-value { font: 700 20px/1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -0.05em; }
 .rider-value small { display: block; margin-top: 4px; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.2; letter-spacing: 0; text-align: right; }
+.rider-coverage { grid-column: 3 / -1; color: var(--muted); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .board-empty { padding: 17px 5px 20px; font-size: 14px; color: var(--muted); line-height: 1.45; }
 
 .legend-card {

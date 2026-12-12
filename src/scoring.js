@@ -13,12 +13,21 @@ const maxCandidateCells = 200_000;
 const factory = new GeometryFactory();
 const document = JSON.parse(readFileSync(new URL("../public/regions/indiana.geojson", import.meta.url), "utf8"));
 const boundary = document.features.find((feature) => feature.properties.role === "boundary").geometry;
-const projectedBoundary = new GeoJSONReader(factory).read({
-  type: "MultiPolygon",
-  coordinates: (boundary.type === "Polygon" ? [boundary.coordinates] : boundary.coordinates)
-    .map((polygon) => polygon.map((ring) => ring.map(project))),
-});
-const eligibleArea = new IndexedPointInAreaLocator(projectedBoundary);
+const isEligible = eligibilityWithin(boundary, project);
+
+// A square is eligible when its center is inside or on the projected boundary.
+export function eligibilityWithin({ type, coordinates }, project) {
+  const projectedBoundary = new GeoJSONReader(factory).read({
+    type: "MultiPolygon",
+    coordinates: (type === "Polygon" ? [coordinates] : coordinates)
+      .map((polygon) => polygon.map((ring) => ring.map(project))),
+  });
+  const eligibleArea = new IndexedPointInAreaLocator(projectedBoundary);
+  return (column, row) => {
+    const center = new Coordinate((column + 0.5) * cellSize, (row + 0.5) * cellSize);
+    return eligibleArea.locate(center) !== Location.EXTERIOR;
+  };
+}
 
 function splitTracks(segments) {
   const tracks = [];
@@ -175,10 +184,7 @@ export async function scoreIndianaRide(segments) {
 
   const awards = [];
   function addAward(column, row, passed, enclosed) {
-    const center = new Coordinate((column + 0.5) * cellSize, (row + 0.5) * cellSize);
-    if (eligibleArea.locate(center) !== Location.EXTERIOR) {
-      awards.push({ column, row, passed, enclosed });
-    }
+    if (isEligible(column, row)) awards.push({ column, row, passed, enclosed });
   }
   for (const [column, row] of crossed.values()) addAward(column, row, true, false);
   visitEnclosedSquares(crossed, (column, row) => addAward(column, row, false, true));

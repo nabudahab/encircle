@@ -93,11 +93,15 @@
                 <p id="standings-summary">Rankings for this region</p>
               </div>
             </div>
+            <p id="group-coverage" class="group-coverage" hidden>
+              <strong id="group-share"></strong>
+              <span><span id="group-label"></span><small id="group-squares"></small></span>
+            </p>
             <div class="board-tabs" role="group" aria-label="Leaderboard type">
               <button class="board-tab" data-board="held" type="button" aria-pressed="true">Squares controlled</button>
               <button class="board-tab" data-board="capture" type="button" aria-pressed="false">Largest capture</button>
             </div>
-            <div class="board-labels" aria-hidden="true"><span id="rank-label">Rank / rider</span><span>Squares</span></div>
+            <div class="board-labels" aria-hidden="true"><span><span id="rank-label">Rank / rider</span> · <span id="share-label"></span></span><span>Squares</span></div>
             <ol id="rider-list" class="rider-list" aria-live="polite"></ol>
           </section>
 
@@ -128,6 +132,7 @@
         <li><strong>Close a loop.</strong> Earn a point in each interior square you surrounded on one ride. A one-square gap in the outline is allowed.</li>
         <li><strong>Take control.</strong> The top score owns the square. Tied leaders share it, and each gets credit in the standings.</li>
         <li><strong>Climb the boards.</strong> Compare squares you control now and the most squares you enclosed in a single ride.</li>
+        <li><strong>Cover the map.</strong> “Encircled” is the share of the region’s squares you have crossed or surrounded on any ride, whoever controls them. The group total counts each square once.</li>
       </ol>
     </dialog>
     <dialog id="import-dialog" aria-labelledby="import-title">

@@ -9,6 +9,7 @@ Encircle is a cycling territory game for Purdue Cycling Club. Ride through India
 3. A single ride earns one bonus point in each unvisited square surrounded by its crossed squares. The scorer can bridge a gap of one square to detect a loop. Count overlapping interiors once per ride.
 4. The highest point total controls a square. Riders tied for the lead share control, and the square counts for each of them on the leaderboard.
 5. **Squares controlled** counts the squares each rider currently controls, including shared squares. **Largest single capture** ranks riders by the number of distinct enclosed squares on their best eligible ride.
+6. **Encircled** is the share of the region's eligible squares a rider has crossed or enclosed on any ride, whoever controls them. The group share counts each square that anyone has scored once.
 
 The pass-through and loop details are the proposed scoring defaults. Before a club season, settle the GPS gap and loop closure tolerances, boundary treatment, ride eligibility, and the season start date.
 
@@ -89,6 +90,6 @@ If approved, put the [OAuth exchange and refresh](https://developers.strava.com/
 
 ## Add a map
 
-For the frontend, register a map in [src/regions.js](src/regions.js) with its ID, label, boundary and camera bounds, and a matching GeoJSON asset under `public/regions/`. Include features with `role: "boundary"` for the play area and `role: "mask"` for the surrounding area. The optional demo area IDs choose the starting city and sample territories. A region with no demo areas starts at its full boundary. For a distant destination, set `grid` using `createGrid` from [src/grid.js](src/grid.js) and a local metric projection. Indiana and Illinois currently use simplified [U.S. Census Bureau cartographic boundaries](https://www.census.gov/geographies/mapping-files/2025/geo/carto-boundary-file.html).
+For the frontend, register a map in [src/regions.js](src/regions.js) with its ID, label, boundary and camera bounds, and a matching GeoJSON asset under `public/regions/`. Include features with `role: "boundary"` for the play area and `role: "mask"` for the surrounding area. Set `eligibleSquares` to the number of squares with centers inside the boundary. `node --test` recomputes it and reports the expected value. The optional demo area IDs choose the starting city and sample territories. A region with no demo areas starts at its full boundary. For a distant destination, set `grid` using `createGrid` from [src/grid.js](src/grid.js) and a local metric projection. Indiana and Illinois currently use simplified [U.S. Census Bureau cartographic boundaries](https://www.census.gov/geographies/mapping-files/2025/geo/carto-boundary-file.html).
 
 Replace the pilot’s year-based player IDs with stable club member IDs when adding players. In the backend, give a trip its own boundary, grid definition, and optional scoring window. A spring-break map can then use the same renderer and rules with separate standings.

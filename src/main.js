@@ -11,6 +11,7 @@ import { createTerritoryMap, decorateCells } from "./territory-map.js";
 import { readGpx, requestGame } from "./ride-import.js";
 import { publicSeason } from "./public-season.js";
 import { midwestGrid } from "./grid.js";
+import { countTerritory, formatShare } from "./coverage.js";
 
 const $ = (id) => document.getElementById(id);
 const publicMode = import.meta.env.VITE_PUBLIC_SEASON === "true";
@@ -69,12 +70,9 @@ function avatar(rider) {
 
 function renderLeaderboard() {
   const captured = new Map(game.captures.map(({ playerId, enclosed }) => [playerId, enclosed]));
-  const held = new Map(game.standings?.map(({ playerId, held: count }) => [playerId, count]));
-  if (!game.standings) {
-    for (const cell of cells) {
-      for (const leader of cell.leaders) held.set(leader, (held.get(leader) ?? 0) + 1);
-    }
-  }
+  const territory = countTerritory(cells);
+  const held = game.standings ? new Map(game.standings.map(({ playerId, held: count }) => [playerId, count])) : territory.held;
+  const share = (squares) => formatShare(squares, region.eligibleSquares);
   const scores = board === "held" ? held : captured;
   const rankings = game.riders
     .map((rider) => ({ rider, score: scores.get(rider.id) ?? 0 }))
@@ -96,7 +94,6 @@ function renderLeaderboard() {
     button.className = "rider-row";
     button.type = "button";
     button.dataset.rider = rider.id;
-    button.setAttribute("aria-label", `Rank ${rank}, ${rider.name}, ${number.format(score)} squares. Highlight territory.`);
     button.setAttribute("aria-pressed", String(selectedRider === rider.id));
     position.className = "rider-rank";
     position.textContent = rank;
@@ -104,13 +101,20 @@ function renderLeaderboard() {
     name.textContent = rider.name;
     value.className = "rider-value";
     value.textContent = number.format(score);
+    const encircled = `${share(territory.encircled.get(rider.id) ?? 0)} encircled`;
+    const coverage = document.createElement("span");
+    coverage.className = "rider-coverage";
+    coverage.textContent = encircled;
+    let squares = `${number.format(score)} squares`;
     if (seasonMode) {
       const size = document.createElement("small");
       size.textContent = `${area.format(score * 0.04)} mi²`;
       value.append(size);
-      button.setAttribute("aria-label", `Rank ${rank}, ${rider.name}, ${number.format(score)} squares, ${size.textContent}. Highlight territory.`);
+      squares += `, ${size.textContent}`;
     }
-    button.append(position, avatar(rider), name, value);
+    button.setAttribute("aria-label", `Rank ${rank}, ${rider.name}, ${squares}. ` +
+      `${encircled} in ${region.label}. Highlight territory.`);
+    button.append(position, avatar(rider), name, value, coverage);
     item.append(button);
     return item;
   });
@@ -126,6 +130,11 @@ function renderLeaderboard() {
     rows.push(empty);
   }
   list.replaceChildren(...rows);
+  $("share-label").textContent = `% of ${region.label}`;
+  $("group-coverage").hidden = !cells.length && (liveLoading || liveError);
+  $("group-share").textContent = share(territory.covered);
+  $("group-label").textContent = `of ${region.label} encircled by ${liveMode && !seasonMode ? "all years combined" : "the whole group"}`;
+  $("group-squares").textContent = `${number.format(territory.covered)} of ${number.format(region.eligibleSquares)} squares, each counted once`;
   if (seasonMode && !liveLoading && !liveError) {
     $("standings-summary").textContent = `${area.format(cells.length * 0.04)} mi² of combined territory`;
   }
