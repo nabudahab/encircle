@@ -10,7 +10,8 @@ import { regions } from "./regions.js";
 import { createTerritoryMap, decorateCells } from "./territory-map.js";
 import { readGpx, requestGame } from "./ride-import.js";
 import { publicSeason } from "./public-season.js";
-import { midwestGrid } from "./grid.js";
+import { cellSize, midwestGrid } from "./grid.js";
+import { comparisonFor } from "./comparisons.js";
 import { countTerritory, formatShare } from "./coverage.js";
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +29,7 @@ let selectedRider = null;
 let selectedSquare = null;
 let liveLoading = liveMode;
 let liveError = false;
+const factPick = Math.random();
 
 createIcons({
   nameAttr: "data-icon",
@@ -135,6 +137,13 @@ function renderLeaderboard() {
   $("group-share").textContent = share(territory.covered);
   $("group-label").textContent = `of ${region.label} encircled by ${liveMode && !seasonMode ? "all years combined" : "the whole group"}`;
   $("group-squares").textContent = `${number.format(territory.covered)} of ${number.format(region.eligibleSquares)} squares, each counted once`;
+  const fact = comparisonFor(territory.covered * cellSize ** 2 / 1e6, factPick);
+  $("group-fact").hidden = !fact;
+  if (fact) {
+    $("fact-lead").textContent = fact.lead;
+    $("fact-place").textContent = fact.name;
+    $("fact-place").href = fact.url;
+  }
   if (seasonMode && !liveLoading && !liveError) {
     $("standings-summary").textContent = `${area.format(cells.length * 0.04)} mi² of combined territory`;
   }

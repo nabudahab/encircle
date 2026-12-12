@@ -9,7 +9,7 @@ Encircle is a cycling territory game for Purdue Cycling Club. Ride through India
 3. A single ride earns one bonus point in each unvisited square surrounded by its crossed squares. The scorer can bridge a gap of one square to detect a loop. Count overlapping interiors once per ride.
 4. The highest point total controls a square. Riders tied for the lead share control, and the square counts for each of them on the leaderboard.
 5. **Squares controlled** counts the squares each rider currently controls, including shared squares. **Largest single capture** ranks riders by the number of distinct enclosed squares on their best eligible ride.
-6. **Encircled** is the share of the region's eligible squares a rider has crossed or enclosed on any ride, whoever controls them. The group share counts each square that anyone has scored once.
+6. **Encircled** is the share of the region's eligible squares a rider has crossed or enclosed on any ride, whoever controls them. The group share counts each square that anyone has scored once. Below it, each page load picks a random well-known place of about the same area from [src/comparisons.js](src/comparisons.js).
 
 The pass-through and loop details are the proposed scoring defaults. Before a club season, settle the GPS gap and loop closure tolerances, boundary treatment, ride eligibility, and the season start date.
 
